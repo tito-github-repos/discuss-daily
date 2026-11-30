@@ -15,6 +15,7 @@ import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import ErrorIcon from '@mui/icons-material/Error';
 import VerifiedOutlinedIcon from '@mui/icons-material/VerifiedOutlined';
 import SwitchAccountOutlinedIcon from '@mui/icons-material/SwitchAccountOutlined';
+import { MEMBERSHIP_FEE_TEXT } from '@/lib/pricing';
 
 export type RegisterCase =
   | 'NEW'
@@ -75,8 +76,8 @@ function getContent(
       Icon: CheckCircleIcon,
       title: 'Payment successful',
       message: paidExpiry
-        ? `Your membership is active until ${formatDate(paidExpiry)}. You can now see your consultants.`
-        : 'Your membership is now active. You can now see your consultants.',
+        ? `Your membership is active until ${formatDate(paidExpiry)}. You can now send consultation requests.`
+        : 'Your membership is now active. You can now send consultation requests.',
       primary: { label: 'Go to My Membership', action: 'membership' },
       closeLabel: 'Close',
     };
@@ -103,8 +104,8 @@ function getContent(
         title: 'Registered successfully',
         message: `${
           first ? `Welcome, ${first}. ` : ''
-        }Pay ₹365 to activate your 1-year membership and get the consultant details.`,
-        primary: { label: 'Pay ₹365 now', action: 'pay' },
+        }Pay ${MEMBERSHIP_FEE_TEXT} to activate your 1-year membership and send consultation requests.`,
+        primary: { label: `Pay ${MEMBERSHIP_FEE_TEXT} now`, action: 'pay' },
         closeLabel: 'Later',
       };
     }
@@ -115,15 +116,15 @@ function getContent(
           Icon: InfoOutlinedIcon,
           title: 'You’re already registered',
           message:
-            'Complete your payment to activate your membership and get the consultant details.',
-          primary: { label: 'Pay ₹365 now', action: 'pay' },
+            'Complete your payment to activate your membership and send consultation requests.',
+          primary: { label: `Pay ${MEMBERSHIP_FEE_TEXT} now`, action: 'pay' },
           closeLabel: 'Later',
         };
       }
       return {
         Icon: InfoOutlinedIcon,
         title: 'You’re already registered',
-        message: 'Please login to activate your membership and get the consultant details.',
+        message: 'Please login to activate your membership and send consultation requests.',
         primary: { label: 'Login to continue', action: 'login' },
         closeLabel: 'Close',
       };
@@ -136,14 +137,14 @@ function getContent(
           message: result.expiryDate
             ? `Your membership is active until ${formatDate(result.expiryDate)}.`
             : 'Your membership is active.',
-          primary: { label: 'View consultant details', action: 'membership' },
+          primary: { label: 'Go to My Membership', action: 'membership' },
           closeLabel: 'Close',
         };
       }
       return {
         Icon: VerifiedOutlinedIcon,
         title: 'You’re already a member',
-        message: 'Please login to see the consultant details.',
+        message: 'Please login to send consultation requests.',
         primary: { label: 'Login', action: 'login' },
         closeLabel: 'Close',
       };
@@ -153,15 +154,15 @@ function getContent(
         return {
           Icon: InfoOutlinedIcon,
           title: 'Your membership has expired',
-          message: 'Renew for ₹365 and get 1 more year of access to consultants.',
-          primary: { label: 'Renew ₹365 now', action: 'pay' },
+          message: `Renew for ${MEMBERSHIP_FEE_TEXT} and get 1 more year of membership.`,
+          primary: { label: `Renew ${MEMBERSHIP_FEE_TEXT} now`, action: 'pay' },
           closeLabel: 'Later',
         };
       }
       return {
         Icon: InfoOutlinedIcon,
         title: 'Your membership has expired',
-        message: 'Please login to renew for ₹365 and get 1 more year of access to consultants.',
+        message: `Please login to renew for ${MEMBERSHIP_FEE_TEXT} and get 1 more year of membership.`,
         primary: { label: 'Login to renew', action: 'login' },
         closeLabel: 'Close',
       };
@@ -263,7 +264,7 @@ export default function RegistrationDialog({
                 fontSize: '0.9rem',
               }}
             >
-              ₹365 · 1 year membership
+              {MEMBERSHIP_FEE_TEXT} · 1 year membership
             </Box>
           )}
 

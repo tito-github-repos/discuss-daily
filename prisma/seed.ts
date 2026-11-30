@@ -1,23 +1,73 @@
-import { PrismaClient, Scenario } from "@prisma/client";
+import { PrismaClient } from "@prisma/client";
+
 const prisma = new PrismaClient();
 
-// Sample consultants for an empty database: replace the names, fields and contacts with the real ones.
-const samples = [
-  { name: "Consultant One", field: "Teacher and subject expert", scenario: Scenario.STUDENT, phone: "+91 00000 00000", email: "one@example.com", sortOrder: 1 },
-  { name: "Consultant Two", field: "Counselling psychologist", scenario: Scenario.STUDENT, phone: "+91 00000 00000", email: "two@example.com", sortOrder: 2 },
-  { name: "Consultant Three", field: "Financial consultant", scenario: Scenario.FINANCE, phone: "+91 00000 00000", email: "three@example.com", sortOrder: 3 },
-  { name: "Consultant Four", field: "HR consultant", scenario: Scenario.WORKPLACE, phone: "+91 00000 00000", email: "four@example.com", sortOrder: 4 },
-  { name: "Consultant Five", field: "Retired mentor (70+)", scenario: Scenario.FAMILY, phone: "+91 00000 00000", email: "five@example.com", sortOrder: 5 },
+type Item = {
+  name: string;
+  sortOrder: number;
+  personal: boolean;
+  professional: boolean;
+  isOther?: boolean;
+};
+
+// sortOrder controls the order in both dropdowns:
+// Personal  -> General Physician, Clinical Psychologist, High Court Lawyer
+// Professional -> the 15 from Kani Sir's list, in his order
+const ITEMS: Item[] = [
+  { name: "General Physician", sortOrder: 0, personal: true, professional: false },
+  { name: "Career Counseling", sortOrder: 1, personal: false, professional: true },
+  { name: "HR Consultant", sortOrder: 2, personal: false, professional: true },
+  { name: "Clinical Psychologist", sortOrder: 3, personal: true, professional: true },
+  { name: "Loan Consultant", sortOrder: 4, personal: false, professional: true },
+  { name: "Insurance Consultant", sortOrder: 5, personal: false, professional: true },
+  { name: "Tax Consultant", sortOrder: 6, personal: false, professional: true },
+  { name: "Company Secretary", sortOrder: 7, personal: false, professional: true },
+  { name: "Chartered Accountant", sortOrder: 8, personal: false, professional: true },
+  { name: "High Court Lawyer", sortOrder: 9, personal: true, professional: true },
+  { name: "Real Estate Consultant", sortOrder: 10, personal: false, professional: true },
+  { name: "Documentation Consultant", sortOrder: 11, personal: false, professional: true },
+  { name: "Civil Engineer", sortOrder: 12, personal: false, professional: true },
+  { name: "Architect", sortOrder: 13, personal: false, professional: true },
+  { name: "FMCG Sales Consultant", sortOrder: 14, personal: false, professional: true },
+  // "Others" is Professional only, and the person must describe the need
+  { name: "Others - Mention", sortOrder: 15, personal: false, professional: true, isOther: true },
 ];
 
-async function main() {
-  // Never touch a database that already has consultants (running it twice adds nothing)
-  if ((await prisma.consultant.count()) > 0) {
-    console.log("Consultants already exist: seed skipped.");
-    return;
+// Adds a speciality, or updates it if the name already exists (safe to run again)
+async function upsertByName(item: Item) {
+  const data = {
+    sortOrder: item.sortOrder,
+    forPersonal: item.personal,
+    forProfessional: item.professional,
+    isOther: item.isOther ?? false,
+    active: true,
+  };
+
+  const existing = await prisma.consultant.findFirst({ where: { name: item.name } });
+  if (existing) {
+    await prisma.consultant.update({ where: { id: existing.id }, data });
+    return "updated";
   }
-  await prisma.consultant.createMany({ data: samples });
-  console.log(`Added ${samples.length} sample consultants.`);
+  await prisma.consultant.create({ data: { name: item.name, ...data } });
+  return "added";
 }
 
-main().finally(() => prisma.$disconnect());
+async function main() {
+  let added = 0;
+  let updated = 0;
+
+  for (const item of ITEMS) {
+    const result = await upsertByName(item);
+    if (result === "added") added++;
+    else updated++;
+  }
+
+  console.log(`Seed finished: ${added} added, ${updated} updated.`);
+}
+
+main()
+  .catch((err) => {
+    console.error(err);
+    process.exit(1);
+  })
+  .finally(() => prisma.$disconnect());

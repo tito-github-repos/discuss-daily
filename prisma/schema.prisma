@@ -19,12 +19,22 @@ enum PaymentStatus {
   FAILED
 }
 
-// The four life scenarios on the site
+// What a payment is for
+enum PaymentType {
+  MEMBERSHIP // the yearly plan
+  SITTING    // a single sitting for a non-member
+}
+
+// A request waits for payment only when it is a paid sitting
+enum AppointmentStatus {
+  PENDING_PAYMENT // saved, payment not confirmed yet, admin not emailed
+  SUBMITTED       // admin has been emailed
+}
+
+// The two scenarios on the request form
 enum Scenario {
-  STUDENT    // If you are a student
-  FINANCE    // If you have a financial goal/problem
-  WORKPLACE  // If you have a problem in your working premises
-  FAMILY     // If you have a problem with your family members
+  PERSONAL
+  PROFESSIONAL
 }
 
 model User {
@@ -71,47 +81,53 @@ model Membership {
 model Payment {
   id                Int           @id @default(autoincrement())
   userId            Int
+  type              PaymentType   @default(MEMBERSHIP)
   razorpayOrderId   String        @unique
   razorpayPaymentId String?       @unique
   razorpaySignature String?
-  amount            Int           // in paise: 36500 = ₹365
+  amount            Int           // in paise: 365000 = ₹3650
   status            PaymentStatus @default(CREATED)
   createdAt         DateTime      @default(now())
   paidAt            DateTime?
 
   user              User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  appointment       Appointment?  // set for a SITTING payment
 
   @@index([userId])
 }
 
+// A type of help shown in the request form (e.g. "Loan Consultant").
+// Nobody sees consultant details: requests go to the admin, who contacts the consultant.
 model Consultant {
-  id        Int       @id @default(autoincrement())
-  name      String
-  field     String
-  scenario  Scenario? // each consultant belongs to one scenario; empty = not listed in the request form yet
-  phone     String
-  email     String?
-  feeNote   String?   // e.g. "Fee is decided by the consultant"
-  active    Boolean   @default(true)
-  sortOrder Int       @default(0)
-  createdAt DateTime  @default(now())
+  id              Int       @id @default(autoincrement())
+  name            String    // label shown in the dropdown, e.g. "Loan Consultant"
+  forPersonal     Boolean   @default(false) // listed when the scenario is Personal
+  forProfessional Boolean   @default(true)  // listed when the scenario is Professional
+  isOther         Boolean   @default(false) // true for "Others - Mention": the problem statement is required
+  active          Boolean   @default(true)
+  sortOrder       Int       @default(0)
+  createdAt       DateTime  @default(now())
 
   appointments Appointment[]
 
-  @@index([scenario, active])
+  @@index([active])
 }
 
-// A member's request to a consultant. The time is agreed between them, so none is saved here.
+// A request from a member or a paying non-member. It is emailed to the admin,
+// who contacts the consultant and the person manually.
 model Appointment {
-  id           Int        @id @default(autoincrement())
+  id           Int               @id @default(autoincrement())
   userId       Int
   consultantId Int
-  scenario     Scenario   // the scenario chosen when the request was sent
-  problem      String?    @db.Text // optional
-  createdAt    DateTime   @default(now())
+  scenario     Scenario
+  problem      String?           @db.Text
+  status       AppointmentStatus @default(SUBMITTED)
+  paymentId    Int?              @unique // set for a paid sitting; empty for a member's request
+  createdAt    DateTime          @default(now())
 
-  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  consultant   Consultant @relation(fields: [consultantId], references: [id], onDelete: Restrict)
+  user         User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  consultant   Consultant        @relation(fields: [consultantId], references: [id], onDelete: Restrict)
+  payment      Payment?          @relation(fields: [paymentId], references: [id], onDelete: SetNull)
 
   @@index([userId, createdAt])
   @@index([consultantId])
