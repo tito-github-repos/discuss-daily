@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { activateByPayment } from '@/lib/membership';
+import { settlePayment } from '@/lib/payments';
 import { hmacSha256, safeEqual } from '@/lib/razorpay';
 
 export const runtime = 'nodejs';
@@ -36,7 +36,8 @@ export async function POST(request: Request) {
 
   try {
     if (event.event === 'payment.captured' || event.event === 'order.paid') {
-      await activateByPayment(entity.order_id, entity.id, entity.amount);
+      // Membership or single sitting: settlePayment picks the right handler
+      await settlePayment(entity.order_id, entity.id, entity.amount);
     } else if (event.event === 'payment.failed') {
       await prisma.payment.updateMany({
         where: { razorpayOrderId: entity.order_id, status: 'CREATED' },

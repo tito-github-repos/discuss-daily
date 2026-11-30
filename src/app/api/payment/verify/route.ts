@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { activateByPayment } from '@/lib/membership';
+import { settlePayment } from '@/lib/payments';
 import { hmacSha256, safeEqual } from '@/lib/razorpay';
 
 export const runtime = 'nodejs';
@@ -31,13 +31,19 @@ export async function POST(request: Request) {
   }
 
   try {
-    const result = await activateByPayment(orderId, paymentId, undefined, signature);
+    // The payment record decides what this payment was for: membership or a single sitting
+    const result = await settlePayment(orderId, paymentId, undefined, signature);
     if (!result) {
       return NextResponse.json({ error: 'Payment record not found.' }, { status: 404 });
     }
-    return NextResponse.json({ ok: true, expiryDate: result.expiryDate?.toISOString() ?? null });
+    return NextResponse.json({
+      ok: true,
+      type: result.type,
+      expiryDate: result.expiryDate?.toISOString() ?? null,
+      appointmentId: result.appointmentId,
+    });
   } catch (err) {
     console.error(err);
-    return NextResponse.json({ error: 'Could not activate the membership.' }, { status: 500 });
+    return NextResponse.json({ error: 'Could not complete the payment.' }, { status: 500 });
   }
 }

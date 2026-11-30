@@ -24,40 +24,42 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
-import PhoneOutlinedIcon from "@mui/icons-material/PhoneOutlined";
-import EmailOutlinedIcon from "@mui/icons-material/EmailOutlined";
-import WhatsAppIcon from "@mui/icons-material/WhatsApp";
 import SendIcon from "@mui/icons-material/Send";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import ErrorIcon from "@mui/icons-material/Error";
 import VisibilityOutlinedIcon from "@mui/icons-material/VisibilityOutlined";
 import CloseIcon from "@mui/icons-material/Close";
-import { startPayment } from "@/lib/pay-client";
+import EventAvailableOutlinedIcon from "@mui/icons-material/EventAvailableOutlined";
+import { startPayment, type SittingRequest } from "@/lib/pay-client";
 import {
   SCENARIO_KEYS,
   SCENARIO_LABELS,
   type ScenarioKey,
 } from "@/lib/scenarios";
+import {
+  MEMBERSHIP_FEE_TEXT,
+  SITTING_FEE_TEXT,
+  SITTING_ENABLED,
+} from "@/lib/pricing";
+import { QNA_TIME_TEXT } from "@/lib/session";
 
-// Only what the request form needs
-type Consultant = {
+// Only what the request form needs: the type of help, no consultant details
+type Speciality = {
   id: number;
   name: string;
-  field: string;
-  scenario: string | null;
+  isOther: boolean;
+  forPersonal: boolean;
+  forProfessional: boolean;
 };
 
 type AppointmentRow = {
   id: number;
   scenario: string;
   problem: string | null;
+  status: string; // SUBMITTED or PENDING_PAYMENT
+  type: string; // MEMBER or SITTING
   createdAt: string; // ISO
-  consultant: {
-    name: string;
-    field: string;
-    phone: string;
-    email: string | null;
-  };
+  consultant: { name: string };
 };
 
 export type MembershipViewProps = {
@@ -68,7 +70,8 @@ export type MembershipViewProps = {
   daysLeft: number | null;
   canPay: boolean;
   payLabel: string;
-  consultants: Consultant[];
+  nextSession: string; // ISO start of the next monthly Q&A session
+  consultants: Speciality[];
   appointments: AppointmentRow[];
 };
 
@@ -76,6 +79,13 @@ type Popup = { type: "success" | "error"; title: string; text: string };
 
 const PAGE_SIZE = 5; // requests per page in the history table
 const MAX_PROBLEM_LENGTH = 2000;
+const MEMBERSHIP_FEE = MEMBERSHIP_FEE_TEXT;
+const SITTING_FEE = SITTING_FEE_TEXT;
+
+// Shown only when single sittings are launched (SITTING_ENABLED in lib/pricing)
+const SITTING_HINT = SITTING_ENABLED
+  ? `, or pay ${SITTING_FEE} for a single sitting below`
+  : "";
 
 const formatDate = (iso: string | null) =>
   iso
@@ -86,6 +96,15 @@ const formatDate = (iso: string | null) =>
         timeZone: "Asia/Kolkata",
       })
     : "—";
+
+const formatSessionDate = (iso: string) =>
+  new Date(iso).toLocaleDateString("en-IN", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "Asia/Kolkata",
+  });
 
 const formatDateTime = (iso: string) =>
   new Date(iso).toLocaleString("en-IN", {
@@ -99,6 +118,29 @@ const formatDateTime = (iso: string) =>
 
 const scenarioLabel = (key: string) =>
   SCENARIO_LABELS[key as ScenarioKey] ?? key;
+
+// A paid sitting that has not been paid yet
+const isPendingSitting = (a: AppointmentRow) =>
+  a.type === "SITTING" && a.status === "PENDING_PAYMENT";
+
+// What the Status column shows for a request
+const requestStatus = (a: AppointmentRow) => {
+  if (isPendingSitting(a)) {
+    return {
+      label: "Payment pending",
+      color: "#b45309",
+      bg: "rgba(245, 158, 11, 0.15)",
+    };
+  }
+  if (a.type === "SITTING") {
+    return {
+      label: "Paid · sent",
+      color: "#16a34a",
+      bg: "rgba(22, 163, 74, 0.12)",
+    };
+  }
+  return { label: "Sent", color: "#16a34a", bg: "rgba(22, 163, 74, 0.12)" };
+};
 
 const cardSx = {
   bgcolor: "var(--white)",
@@ -166,9 +208,15 @@ export default function MembershipView(props: MembershipViewProps) {
     daysLeft,
     canPay,
     payLabel,
+    nextSession,
     consultants,
   } = props;
   const router = useRouter();
+
+  const isMember = status === "ACTIVE";
+
+  // Only members can send requests until single sittings are launched
+  const canRequest = isMember || SITTING_ENABLED;
 
   const [paying, setPaying] = useState(false);
 
@@ -181,16 +229,18 @@ export default function MembershipView(props: MembershipViewProps) {
   };
 
   // Consultation requests
+  // Unpaid sitting requests stay hidden while sittings are switched off
   const [appointments, setAppointments] = useState<AppointmentRow[]>(
-    props.appointments,
+    props.appointments.filter((a) => SITTING_ENABLED || !isPendingSitting(a)),
   );
   const [scenario, setScenario] = useState<ScenarioKey | "">("");
   const [consultantId, setConsultantId] = useState("");
   const [problem, setProblem] = useState("");
-  const [sending, setSending] = useState(false);
+  const [sending, setSending] = useState(false); // a request or a sitting payment is in progress
   const [formErrors, setFormErrors] = useState<{
     scenario?: string;
     consultant?: string;
+    problem?: string;
   }>({});
 
   // History table
@@ -201,18 +251,23 @@ export default function MembershipView(props: MembershipViewProps) {
   const firstName = name.split(" ")[0];
   const ui = statusUi[status];
 
-  // Only the consultants of the chosen scenario
-  const scenarioConsultants = scenario
-    ? consultants.filter((c) => c.scenario === scenario)
+  // Personal and Professional list different types of help
+  const options = scenario
+    ? consultants.filter((c) =>
+        scenario === "PERSONAL" ? c.forPersonal : c.forProfessional,
+      )
     : [];
+
+  // "Others - Mention" needs the person to describe what they need
+  const selectedSpeciality = options.find((c) => String(c.id) === consultantId);
+  const needsProblem = Boolean(selectedSpeciality?.isOther);
 
   const pageRows = appointments.slice(
     page * PAGE_SIZE,
     page * PAGE_SIZE + PAGE_SIZE,
   );
 
-  const showRequest = status === "ACTIVE";
-  const showHistory = status === "ACTIVE" || appointments.length > 0;
+  const showHistory = isMember || appointments.length > 0;
 
   const handlePay = () => {
     setPaying(true);
@@ -233,15 +288,65 @@ export default function MembershipView(props: MembershipViewProps) {
     });
   };
 
+  // Pay for one sitting: a new request from the form, or a pending request
+  const paySitting = (request: SittingRequest, resetForm: boolean) => {
+    setSending(true);
+    startPayment({
+      sitting: request,
+      onOrderCreated: (appt) => {
+        // Show the request right away as "Payment pending"
+        setAppointments((prev) =>
+          prev.some((a) => a.id === appt.id)
+            ? prev.map((a) => (a.id === appt.id ? appt : a))
+            : [appt, ...prev],
+        );
+        setPage(0);
+        if (resetForm) {
+          setScenario("");
+          setConsultantId("");
+          setProblem("");
+        }
+      },
+      onSittingPaid: (id) => {
+        if (id !== null) {
+          setAppointments((prev) =>
+            prev.map((a) => (a.id === id ? { ...a, status: "SUBMITTED" } : a)),
+          );
+        }
+        showPopup({
+          type: "success",
+          title: "Payment received",
+          text: "Your request has been sent. We will contact you to fix a 1-hour time.",
+        });
+      },
+      onFailed: (text) =>
+        showPopup({ type: "error", title: "Payment not completed", text }),
+      onDone: () => setSending(false),
+    });
+  };
+
   const sendRequest = async (e: FormEvent) => {
     e.preventDefault();
 
-    const errors: { scenario?: string; consultant?: string } = {};
+    const errors: { scenario?: string; consultant?: string; problem?: string } =
+      {};
     if (!scenario) errors.scenario = "Please choose a scenario.";
     if (scenario && !consultantId)
-      errors.consultant = "Please choose a consultant.";
+      errors.consultant = "Please choose the type of help.";
+    if (needsProblem && !problem.trim())
+      errors.problem = "Please describe what you need.";
     setFormErrors(errors);
-    if (errors.scenario || errors.consultant) return;
+    if (errors.scenario || errors.consultant || errors.problem) return;
+
+    // Non-members pay for one sitting; the request reaches us after the payment
+    if (!isMember) {
+      if (!SITTING_ENABLED) return; // sittings are not launched yet
+      paySitting(
+        { scenario, consultantId: Number(consultantId), problem },
+        true,
+      );
+      return;
+    }
 
     setSending(true);
     try {
@@ -265,7 +370,7 @@ export default function MembershipView(props: MembershipViewProps) {
         showPopup({
           type: "success",
           title: "Request sent",
-          text: `Your request has been sent to ${data.appointment.consultant.name}. They will contact you to fix a 1-hour time.`,
+          text: `Your request for ${data.appointment.consultant.name} has been sent. We will contact you to fix a 1-hour time.`,
         });
       } else {
         showPopup({
@@ -317,95 +422,169 @@ export default function MembershipView(props: MembershipViewProps) {
           </Box>
         </Typography>
         <Typography sx={{ mt: 0.5, color: "text.secondary" }}>
-          Your Discuss Daily membership details are below.
+          {isMember && "Your Discuss Daily membership details are below."}
         </Typography>
 
         <Stack spacing={3} sx={{ mt: 4 }}>
-          {/* Membership card */}
-          <Box sx={cardSx}>
-            <Stack
-              direction="row"
-              sx={{
-                justifyContent: "space-between",
-                alignItems: "center",
-                flexWrap: "wrap",
-                gap: 1,
-              }}
-            >
-              <Typography
-                component="h2"
-                sx={{ fontSize: "1.2rem", fontWeight: 700 }}
-              >
-                Membership
-              </Typography>
-              <Chip
-                label={ui.label}
+          {/* Top card: the membership for a member, the join option for a non-member */}
+          {isMember ? (
+            <Box sx={cardSx}>
+              <Stack
+                direction="row"
                 sx={{
-                  bgcolor: ui.bg,
-                  color: ui.color,
-                  fontWeight: 700,
-                  borderRadius: 999,
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: 1,
                 }}
-              />
-            </Stack>
+              >
+                <Typography
+                  component="h2"
+                  sx={{ fontSize: "1.2rem", fontWeight: 700 }}
+                >
+                  Membership
+                </Typography>
+                <Chip
+                  label={ui.label}
+                  sx={{
+                    bgcolor: ui.bg,
+                    color: ui.color,
+                    fontWeight: 700,
+                    borderRadius: 999,
+                  }}
+                />
+              </Stack>
 
-            <Box
-              sx={{
-                mt: 2.5,
-                display: "grid",
-                gridTemplateColumns: { xs: "1fr 1fr", sm: "repeat(4, 1fr)" },
-                gap: 2,
-              }}
-            >
-              <Info label="Plan" value="1 year · ₹365" />
-              <Info label="Start date" value={formatDate(startDate)} />
-              <Info label="Expiry date" value={formatDate(expiryDate)} />
-              <Info
-                label="Days left"
-                value={status === "PENDING" ? "—" : String(daysLeft ?? 0)}
-              />
-            </Box>
-
-            {status === "ACTIVE" && daysLeft !== null && (
-              <LinearProgress
-                variant="determinate"
-                value={Math.min(100, (daysLeft / 365) * 100)}
+              <Box
                 sx={{
                   mt: 2.5,
-                  height: 8,
-                  borderRadius: 4,
-                  bgcolor: "rgba(22, 163, 74, 0.12)",
+                  display: "grid",
+                  gridTemplateColumns: { xs: "1fr 1fr", sm: "repeat(4, 1fr)" },
+                  gap: 2,
                 }}
-              />
-            )}
-
-            {status === "PENDING" && (
-              <Typography sx={{ mt: 2.5, color: "text.secondary" }}>
-                Pay ₹365 to activate your 1-year membership and request
-                consultations.
-              </Typography>
-            )}
-            {status === "EXPIRED" && (
-              <Typography sx={{ mt: 2.5, color: "text.secondary" }}>
-                Your membership has expired. Renew for ₹365 to get 1 more year
-                of access.
-              </Typography>
-            )}
-
-            {canPay && (
-              <Box sx={{ mt: 2.5 }}>
-                {payButton}
-                <Typography
-                  sx={{ mt: 1, fontSize: "0.78rem", color: "text.secondary" }}
-                >
-                  The membership fee is non-refundable.
-                </Typography>
+              >
+                <Info label="Plan" value={`1 year · ${MEMBERSHIP_FEE}`} />
+                <Info label="Start date" value={formatDate(startDate)} />
+                <Info label="Expiry date" value={formatDate(expiryDate)} />
+                <Info label="Days left" value={String(daysLeft ?? 0)} />
               </Box>
-            )}
-          </Box>
 
-          {/* Request a consultation (active members only) */}
-          {showRequest && (
+              {daysLeft !== null && (
+                <LinearProgress
+                  variant="determinate"
+                  value={Math.min(100, (daysLeft / 365) * 100)}
+                  sx={{
+                    mt: 2.5,
+                    height: 8,
+                    borderRadius: 4,
+                    bgcolor: "rgba(22, 163, 74, 0.12)",
+                  }}
+                />
+              )}
+            </Box>
+          ) : (
+            <Box sx={cardSx}>
+              <Stack
+                direction="row"
+                sx={{
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: 1,
+                }}
+              >
+                <Typography
+                  component="h2"
+                  sx={{ fontSize: "1.2rem", fontWeight: 700 }}
+                >
+                  {status === "EXPIRED"
+                    ? "Your membership has expired"
+                    : "You're not a member yet"}
+                </Typography>
+                <Chip
+                  label={ui.label}
+                  sx={{
+                    bgcolor: ui.bg,
+                    color: ui.color,
+                    fontWeight: 700,
+                    borderRadius: 999,
+                  }}
+                />
+              </Stack>
+
+              <Typography sx={{ mt: 1.5, color: "text.secondary" }}>
+                {status === "EXPIRED"
+                  ? `Renew for ${MEMBERSHIP_FEE} to get 1 more year of requests${SITTING_HINT}.`
+                  : `Join for ${MEMBERSHIP_FEE} a year to send requests${SITTING_HINT}.`}
+              </Typography>
+              <Typography sx={{ mt: 1, color: "text.secondary" }}>
+                {"Members also get a monthly online Q&A session with our consultants, on the first Sunday of every month."}
+              </Typography>
+
+              {canPay && (
+                <Box sx={{ mt: 2.5 }}>
+                  {payButton}
+                  <Typography
+                    sx={{ mt: 1, fontSize: "0.78rem", color: "text.secondary" }}
+                  >
+                    The membership fee is non-refundable.
+                  </Typography>
+                </Box>
+              )}
+            </Box>
+          )}
+
+          {/* Monthly Q&A session (members only) */}
+          {isMember && (
+            <Box component="section" sx={cardSx}>
+              <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
+                <Box
+                  sx={{
+                    width: 44,
+                    height: 44,
+                    borderRadius: "12px",
+                    bgcolor: "rgba(22, 163, 74, 0.12)",
+                    color: "var(--primary)",
+                    display: "grid",
+                    placeItems: "center",
+                    flexShrink: 0,
+                  }}
+                >
+                  <EventAvailableOutlinedIcon />
+                </Box>
+                <Typography
+                  component="h2"
+                  sx={{ fontSize: "1.2rem", fontWeight: 700 }}
+                >
+                  {"Monthly Q&A session"}
+                </Typography>
+              </Stack>
+
+              <Box
+                sx={{
+                  mt: 2.5,
+                  display: "grid",
+                  gridTemplateColumns: { xs: "1fr", sm: "repeat(3, 1fr)" },
+                  gap: 2,
+                }}
+              >
+                <Info label="Next session" value={formatSessionDate(nextSession)} />
+                <Info label="Time" value={QNA_TIME_TEXT} />
+                <Info label="Where" value="Online" />
+              </Box>
+
+              <Typography
+                sx={{ mt: 2.5, color: "text.secondary", lineHeight: 1.7 }}
+              >
+                Every month, on the first Sunday, one of our consultants is
+                available to answer your queries. We publish the
+                consultant&apos;s profile in advance, so you can plan to attend.
+              </Typography>
+            </Box>
+          )}
+
+          {/* Request a consultation (members; non-members once sittings are enabled) */}
+          {canRequest && (
             <Box component="section" sx={cardSx}>
               <Typography
                 component="h2"
@@ -421,7 +600,7 @@ export default function MembershipView(props: MembershipViewProps) {
                   fontSize: "0.92rem",
                 }}
               >
-                Choose a scenario and a consultant. The consultant will contact
+                Choose a scenario and the type of help you need. We will contact
                 you to fix a 1-hour time.
               </Typography>
 
@@ -440,8 +619,13 @@ export default function MembershipView(props: MembershipViewProps) {
                       value={scenario}
                       onChange={(e) => {
                         setScenario(e.target.value as ScenarioKey | "");
-                        setConsultantId("");
-                        setFormErrors({});
+                        setConsultantId(""); // the list of options changes with the scenario
+                        setFormErrors((prev) => ({
+                          ...prev,
+                          scenario: undefined,
+                          consultant: undefined,
+                          problem: undefined,
+                        }));
                       }}
                       error={Boolean(formErrors.scenario)}
                       helperText={formErrors.scenario}
@@ -463,22 +647,19 @@ export default function MembershipView(props: MembershipViewProps) {
 
                     <TextField
                       select
-                      label="2. Choose a consultant"
+                      label="2. Type of help needed"
                       value={consultantId}
                       onChange={(e) => {
                         setConsultantId(e.target.value);
-                        setFormErrors({});
+                        setFormErrors((prev) => ({
+                          ...prev,
+                          consultant: undefined,
+                          problem: undefined,
+                        }));
                       }}
                       error={Boolean(formErrors.consultant)}
-                      disabled={
-                        sending || !scenario || scenarioConsultants.length === 0
-                      }
-                      helperText={
-                        formErrors.consultant ??
-                        (scenario && scenarioConsultants.length === 0
-                          ? "No consultants are available for this scenario yet."
-                          : undefined)
-                      }
+                      helperText={formErrors.consultant}
+                      disabled={sending || !scenario || options.length === 0}
                       slotProps={{
                         select: { native: true },
                         inputLabel: { shrink: true },
@@ -488,26 +669,37 @@ export default function MembershipView(props: MembershipViewProps) {
                     >
                       <option value="">
                         {scenario
-                          ? "Select a consultant"
+                          ? "Select the type of help"
                           : "Choose a scenario first"}
                       </option>
-                      {scenarioConsultants.map((c) => (
+                      {options.map((c) => (
                         <option key={c.id} value={c.id}>
-                          {c.name} · {c.field}
+                          {c.name}
                         </option>
                       ))}
                     </TextField>
                   </Box>
 
                   <TextField
-                    label="3. Problem statement (optional)"
-                    placeholder="Describe your problem in a few lines, or leave this empty"
+                    label={`3. Problem statement (${needsProblem ? "required" : "optional"})`}
+                    placeholder={
+                      needsProblem
+                        ? "Please describe what you need"
+                        : "Describe your problem in a few lines, or leave this empty"
+                    }
                     value={problem}
-                    onChange={(e) => setProblem(e.target.value)}
+                    onChange={(e) => {
+                      setProblem(e.target.value);
+                      setFormErrors((prev) => ({ ...prev, problem: undefined }));
+                    }}
                     disabled={sending}
                     multiline
                     minRows={4}
-                    helperText={`${problem.length}/${MAX_PROBLEM_LENGTH}`}
+                    error={Boolean(formErrors.problem)}
+                    helperText={
+                      formErrors.problem ??
+                      `${problem.length}/${MAX_PROBLEM_LENGTH}`
+                    }
                     slotProps={{
                       htmlInput: { maxLength: MAX_PROBLEM_LENGTH },
                       inputLabel: { shrink: true },
@@ -527,8 +719,10 @@ export default function MembershipView(props: MembershipViewProps) {
                     >
                       {sending ? (
                         <CircularProgress size={24} color="inherit" />
-                      ) : (
+                      ) : isMember ? (
                         "Send request"
+                      ) : (
+                        `Pay ${SITTING_FEE} and send request`
                       )}
                     </Button>
                     <Typography
@@ -538,7 +732,9 @@ export default function MembershipView(props: MembershipViewProps) {
                         color: "text.secondary",
                       }}
                     >
-                      Consultation fees are paid directly to the consultant.
+                      {isMember
+                        ? "Consultation fees are paid directly to the consultant."
+                        : `${SITTING_FEE} covers one sitting. Your request reaches us once the payment is confirmed.`}
                     </Typography>
                   </Box>
                 </Stack>
@@ -563,13 +759,14 @@ export default function MembershipView(props: MembershipViewProps) {
               ) : (
                 <>
                   <TableContainer sx={{ mt: 2 }}>
-                    <Table size="small" sx={{ minWidth: 720 }}>
+                    <Table size="small" sx={{ minWidth: 900 }}>
                       <TableHead>
                         <TableRow>
                           <TableCell sx={headCellSx}>S.No</TableCell>
                           <TableCell sx={headCellSx}>Date</TableCell>
                           <TableCell sx={headCellSx}>Scenario</TableCell>
-                          <TableCell sx={headCellSx}>Consultant</TableCell>
+                          <TableCell sx={headCellSx}>Speciality</TableCell>
+                          <TableCell sx={headCellSx}>Status</TableCell>
                           <TableCell sx={headCellSx}>Problem</TableCell>
                           <TableCell sx={headCellSx} align="center">
                             View
@@ -577,55 +774,95 @@ export default function MembershipView(props: MembershipViewProps) {
                         </TableRow>
                       </TableHead>
                       <TableBody>
-                        {pageRows.map((a, index) => (
-                          <TableRow
-                            key={a.id}
-                            hover
-                            sx={{ "&:last-child td": { borderBottom: 0 } }}
-                          >
-                            <TableCell>{page * PAGE_SIZE + index + 1}</TableCell>
-                            <TableCell sx={{ whiteSpace: "nowrap" }}>
-                              {formatDate(a.createdAt)}
-                            </TableCell>
-                            <TableCell sx={{ minWidth: 170, maxWidth: 220 }}>
-                              {scenarioLabel(a.scenario)}
-                            </TableCell>
-                            <TableCell sx={{ fontWeight: 600 }}>
-                              {a.consultant.name}
-                            </TableCell>
-                            <TableCell sx={{ minWidth: 160, maxWidth: 240 }}>
-                              <Typography
-                                sx={{
-                                  fontSize: "0.875rem",
-                                  color: "text.secondary",
-                                  fontStyle: a.problem ? "normal" : "italic",
-                                  wordBreak: "break-word",
-                                  display: "-webkit-box",
-                                  WebkitLineClamp: 2,
-                                  WebkitBoxOrient: "vertical",
-                                  overflow: "hidden",
-                                }}
-                              >
-                                {a.problem ?? "Not added"}
-                              </Typography>
-                            </TableCell>
-                            <TableCell align="center">
-                              <Tooltip title="View details">
-                                <IconButton
-                                  size="small"
-                                  aria-label="View request details"
-                                  onClick={() => {
-                                    setDetail(a);
-                                    setDetailOpen(true);
-                                  }}
-                                  sx={{ color: "var(--primary)" }}
+                        {pageRows.map((a, index) => {
+                          const st = requestStatus(a);
+                          return (
+                            <TableRow
+                              key={a.id}
+                              hover
+                              sx={{ "&:last-child td": { borderBottom: 0 } }}
+                            >
+                              <TableCell>
+                                {page * PAGE_SIZE + index + 1}
+                              </TableCell>
+                              <TableCell sx={{ whiteSpace: "nowrap" }}>
+                                {formatDate(a.createdAt)}
+                              </TableCell>
+                              <TableCell sx={{ whiteSpace: "nowrap" }}>
+                                {scenarioLabel(a.scenario)}
+                              </TableCell>
+                              <TableCell sx={{ fontWeight: 600 }}>
+                                {a.consultant.name}
+                              </TableCell>
+                              <TableCell>
+                                <Stack
+                                  direction="row"
+                                  spacing={1}
+                                  sx={{ alignItems: "center" }}
                                 >
-                                  <VisibilityOutlinedIcon fontSize="small" />
-                                </IconButton>
-                              </Tooltip>
-                            </TableCell>
-                          </TableRow>
-                        ))}
+                                  <Chip
+                                    size="small"
+                                    label={st.label}
+                                    sx={{
+                                      bgcolor: st.bg,
+                                      color: st.color,
+                                      fontWeight: 600,
+                                      borderRadius: 999,
+                                    }}
+                                  />
+                                  {SITTING_ENABLED && isPendingSitting(a) && (
+                                    <Button
+                                      size="small"
+                                      disabled={sending}
+                                      onClick={() =>
+                                        paySitting({ appointmentId: a.id }, false)
+                                      }
+                                      sx={{
+                                        fontWeight: 700,
+                                        minWidth: 0,
+                                        whiteSpace: "nowrap",
+                                        color: "var(--primary)",
+                                      }}
+                                    >
+                                      Pay {SITTING_FEE}
+                                    </Button>
+                                  )}
+                                </Stack>
+                              </TableCell>
+                              <TableCell sx={{ minWidth: 160, maxWidth: 240 }}>
+                                <Typography
+                                  sx={{
+                                    fontSize: "0.875rem",
+                                    color: "text.secondary",
+                                    fontStyle: a.problem ? "normal" : "italic",
+                                    wordBreak: "break-word",
+                                    display: "-webkit-box",
+                                    WebkitLineClamp: 2,
+                                    WebkitBoxOrient: "vertical",
+                                    overflow: "hidden",
+                                  }}
+                                >
+                                  {a.problem ?? "Not added"}
+                                </Typography>
+                              </TableCell>
+                              <TableCell align="center">
+                                <Tooltip title="View details">
+                                  <IconButton
+                                    size="small"
+                                    aria-label="View request details"
+                                    onClick={() => {
+                                      setDetail(a);
+                                      setDetailOpen(true);
+                                    }}
+                                    sx={{ color: "var(--primary)" }}
+                                  >
+                                    <VisibilityOutlinedIcon fontSize="small" />
+                                  </IconButton>
+                                </Tooltip>
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })}
                       </TableBody>
                     </Table>
                   </TableContainer>
@@ -734,15 +971,7 @@ function DetailsDialog({
   onClose: () => void;
 }) {
   if (!a) return null;
-  const digits = a.consultant.phone.replace(/\D/g, "");
-  const linkSx = {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: 1,
-    color: "text.primary",
-    textDecoration: "none",
-    "&:hover": { color: "var(--primary)" },
-  };
+  const st = requestStatus(a);
 
   return (
     <Dialog
@@ -773,10 +1002,10 @@ function DetailsDialog({
             gap: 2,
           }}
         >
-          <Info label="Consultant" value={a.consultant.name} />
-          <Info label="Expertise" value={a.consultant.field} />
+          <Info label="Type of help" value={a.consultant.name} />
           <Info label="Scenario" value={scenarioLabel(a.scenario)} />
           <Info label="Sent on" value={formatDateTime(a.createdAt)} />
+          <Info label="Status" value={st.label} />
         </Box>
 
         <Typography sx={{ mt: 2.5, fontSize: "0.8rem", color: "text.secondary" }}>
@@ -794,42 +1023,11 @@ function DetailsDialog({
           {a.problem ?? "No problem statement added"}
         </Typography>
 
-        {/* The member and the consultant fix the time themselves */}
-        <Typography sx={{ mt: 2.5, fontSize: "0.8rem", color: "text.secondary" }}>
-          Contact the consultant to fix a 1-hour time
+        <Typography sx={{ mt: 2.5, color: "text.secondary", fontSize: "0.9rem" }}>
+          {isPendingSitting(a)
+            ? `This request reaches us once the ${SITTING_FEE} payment is completed. Use the Pay button in the table.`
+            : "We will contact you to fix a 1-hour time."}
         </Typography>
-        <Stack spacing={1} sx={{ mt: 1 }}>
-          <Box
-            component="a"
-            href={`tel:${a.consultant.phone.replace(/\s/g, "")}`}
-            sx={linkSx}
-          >
-            <PhoneOutlinedIcon sx={{ fontSize: 20, color: "var(--primary)" }} />
-            {a.consultant.phone}
-          </Box>
-          {digits && (
-            <Box
-              component="a"
-              href={`https://wa.me/${digits}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              sx={linkSx}
-            >
-              <WhatsAppIcon sx={{ fontSize: 20, color: "var(--primary)" }} />
-              WhatsApp
-            </Box>
-          )}
-          {a.consultant.email && (
-            <Box
-              component="a"
-              href={`mailto:${a.consultant.email}`}
-              sx={{ ...linkSx, wordBreak: "break-all" }}
-            >
-              <EmailOutlinedIcon sx={{ fontSize: 20, color: "var(--primary)" }} />
-              {a.consultant.email}
-            </Box>
-          )}
-        </Stack>
       </DialogContent>
     </Dialog>
   );

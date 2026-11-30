@@ -14,15 +14,16 @@ import {
 import { SITE_LABEL, SITE_URL } from "@/lib/site";
 
 interface AppointmentRequestProps {
-  audience: "consultant" | "admin";
-  consultantName: string;
-  consultantHasEmail: boolean;
+  requestType: "MEMBER" | "SITTING";
+  specialityName: string;
   scenarioLabel: string;
   problem: string | null;
   memberName: string;
   memberEmail: string;
   memberMobile: string;
   sentOn: string;
+  paymentId: string | null;
+  amountText: string | null;
 }
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
@@ -35,23 +36,24 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 }
 
 export default function AppointmentRequest({
-  audience,
-  consultantName,
-  consultantHasEmail,
+  requestType,
+  specialityName,
   scenarioLabel,
   problem,
   memberName,
   memberEmail,
   memberMobile,
   sentOn,
+  paymentId,
+  amountText,
 }: AppointmentRequestProps) {
-  const isConsultant = audience === "consultant";
+  const isSitting = requestType === "SITTING";
 
   return (
     <Html>
       <Head />
       <Preview>
-        New consultation request from {memberName} on Discuss Daily
+        {isSitting ? "Paid sitting" : "Member request"} from {memberName}: {specialityName}
       </Preview>
 
       <Body
@@ -81,25 +83,14 @@ export default function AppointmentRequest({
             New Consultation Request
           </Heading>
 
-          {isConsultant ? (
-            <>
-              <Text>
-                Dear <strong>{consultantName}</strong>,
-              </Text>
-              <Text>
-                A Discuss Daily member has requested a consultation with you.
-                Please contact the member to fix a <strong>1-hour</strong> time
-                that suits you both. You can reply to this email to reach the
-                member.
-              </Text>
-            </>
-          ) : (
-            <Text>
-              A Discuss Daily member has sent a consultation request to{" "}
-              <strong>{consultantName}</strong>. The consultant has been asked
-              to contact the member to fix a 1-hour time.
-            </Text>
-          )}
+          <Text>
+            {isSitting
+              ? "A non-member has paid for a single sitting and sent a consultation request."
+              : "A Discuss Daily member has sent a consultation request."}{" "}
+            Please contact a <strong>{specialityName}</strong> and the person to
+            fix a <strong>1-hour</strong> time. You can reply to this email to
+            reach the person.
+          </Text>
 
           <Section
             style={{
@@ -109,9 +100,14 @@ export default function AppointmentRequest({
               margin: "20px 0",
             }}
           >
+            <Row label="Type">
+              {isSitting ? "Non-member, paid sitting" : "Member request"}
+            </Row>
+            {isSitting && amountText && <Row label="Amount paid">{amountText}</Row>}
+            {isSitting && paymentId && <Row label="Payment ID">{paymentId}</Row>}
             <Row label="Scenario">{scenarioLabel}</Row>
-            <Row label="Consultant">{consultantName}</Row>
-            <Row label="Member">{memberName}</Row>
+            <Row label="Type of help">{specialityName}</Row>
+            <Row label="Name">{memberName}</Row>
             <Row label="Email">
               <Link
                 href={`mailto:${memberEmail}`}
@@ -156,22 +152,6 @@ export default function AppointmentRequest({
               {problem ?? "Not provided"}
             </Text>
           </Section>
-
-          {!isConsultant && !consultantHasEmail && (
-            <Section
-              style={{
-                backgroundColor: "#fef3c7",
-                borderRadius: "8px",
-                padding: "4px 18px",
-                margin: "20px 0",
-              }}
-            >
-              <Text style={{ fontSize: "14px", color: "#92400e" }}>
-                This consultant has no email saved, so only you received this
-                request. Please pass it on to {consultantName}.
-              </Text>
-            </Section>
-          )}
 
           <Section
             style={{

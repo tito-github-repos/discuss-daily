@@ -1,3 +1,5 @@
+import { MEMBERSHIP_FEE_TEXT } from '@/lib/pricing';
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000; // India has no daylight saving
 
@@ -16,7 +18,12 @@ export function getMembershipState(
   now = new Date()
 ): MembershipState {
   if (!m || m.status === 'PENDING' || !m.expiryDate) {
-    return { status: 'PENDING', daysLeft: null, canPay: true, payLabel: 'Pay ₹365 to activate' };
+    return {
+      status: 'PENDING',
+      daysLeft: null,
+      canPay: true,
+      payLabel: `Pay ${MEMBERSHIP_FEE_TEXT} to activate`,
+    };
   }
 
   // Active until the end of the expiry day (expiry is saved as 23:59:59 IST).
@@ -27,5 +34,10 @@ export function getMembershipState(
   }
 
   // EXPIRED, or ACTIVE with a past expiry date: can renew
-  return { status: 'EXPIRED', daysLeft: 0, canPay: true, payLabel: 'Renew ₹365' };
+  return {
+    status: 'EXPIRED',
+    daysLeft: 0,
+    canPay: true,
+    payLabel: `Renew ${MEMBERSHIP_FEE_TEXT}`,
+  };
 }
