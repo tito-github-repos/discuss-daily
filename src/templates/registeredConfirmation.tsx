@@ -11,7 +11,7 @@ import {
   Text,
 } from "@react-email/components";
 
-import { MEMBERSHIP_AMOUNT_PAISE } from "@/lib/razorpay";
+import { MEMBERSHIP_AMOUNT_PAISE, rupees } from "@/lib/pricing";
 import {
   CONTACT_EMAIL,
   CONTACT_PHONE,
@@ -22,9 +22,6 @@ import {
 interface RegisteredConfirmationProps {
   name: string;
 }
-
-// The price comes from the payment settings, so the email never goes out of date
-const rupees = (paise: number) => `₹${paise / 100}`;
 
 export default function RegisteredConfirmation({
   name,
@@ -71,8 +68,8 @@ export default function RegisteredConfirmation({
 
           <Text>
             Thank you for registering with Discuss Daily. Your membership is{" "}
-            <strong>not active yet</strong>. Activate it to talk to qualified
-            professionals directly.
+            <strong>not active yet</strong>. Activate it to send consultation
+            requests and join our monthly Q&amp;A session.
           </Text>
 
           <Section
@@ -108,7 +105,18 @@ export default function RegisteredConfirmation({
                 fontSize: "14px",
               }}
             >
-              Contact details of consultants, to call or message directly.
+              Send consultation requests, and we will connect you to the right
+              consultant.
+            </Text>
+            <Text
+              style={{
+                margin: "4px 0",
+                color: "#334155",
+                fontSize: "14px",
+              }}
+            >
+              Monthly online Q&amp;A session with our consultants: first Sunday
+              of every month, 10:00 am to 10:45 am.
             </Text>
           </Section>
 

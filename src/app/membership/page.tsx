@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/auth';
 import { getMembershipState } from '@/lib/membership-status';
+import { nextQnaSession } from '@/lib/session';
 import Header from '@/components/Header';
 import MembershipView from '@/components/MembershipView';
 
@@ -20,24 +21,20 @@ export default async function MembershipPage() {
 
   const state = getMembershipState(user.membership);
 
-  // Only the names for the request form, and only for active members
-  const consultants =
-    state.status === 'ACTIVE'
-      ? await prisma.consultant.findMany({
-          where: { active: true, scenario: { not: null } },
-          orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
-          select: { id: true, name: true, field: true, scenario: true },
-        })
-      : [];
+  // The types of help for the request form. Members and non-members both see the form.
+  // The flags say which scenario each one is listed under.
+  const consultants = await prisma.consultant.findMany({
+    where: { active: true },
+    orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+    select: { id: true, name: true, isOther: true, forPersonal: true, forProfessional: true },
+  });
 
-  // The member's own request history (visible even after the membership expires)
+  // The person's own request history (visible even after the membership expires)
   const appointments = await prisma.appointment.findMany({
     where: { userId: user.id },
     orderBy: { createdAt: 'desc' },
     take: 200,
-    include: {
-      consultant: { select: { name: true, field: true, phone: true, email: true } },
-    },
+    include: { consultant: { select: { name: true } } },
   });
 
   return (
@@ -51,18 +48,16 @@ export default async function MembershipPage() {
         daysLeft={state.daysLeft}
         canPay={state.canPay}
         payLabel={state.payLabel}
+        nextSession={nextQnaSession().start.toISOString()}
         consultants={consultants}
         appointments={appointments.map((a) => ({
           id: a.id,
           scenario: a.scenario,
           problem: a.problem,
+          status: a.status,
+          type: a.paymentId ? 'SITTING' : 'MEMBER',
           createdAt: a.createdAt.toISOString(),
-          consultant: {
-            name: a.consultant.name,
-            field: a.consultant.field,
-            phone: a.consultant.phone,
-            email: a.consultant.email,
-          },
+          consultant: { name: a.consultant.name },
         }))}
       />
     </>

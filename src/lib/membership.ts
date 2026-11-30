@@ -29,6 +29,8 @@ export async function activateByPayment(
   const result = await prisma.$transaction(async (tx) => {
     const payment = await tx.payment.findUnique({ where: { razorpayOrderId: orderId } });
     if (!payment) return null;
+    // A single-sitting payment never gives a membership (handled in appointments.ts)
+    if (payment.type !== "MEMBERSHIP") return null;
     if (amountPaise !== undefined && amountPaise !== payment.amount) return null;
 
     const currentMembership = () =>

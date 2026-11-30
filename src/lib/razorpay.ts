@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from 'crypto';
 
-export const MEMBERSHIP_AMOUNT_PAISE = 36500; // ₹365
+// The prices live in pricing.ts (safe for client code). Re-exported so existing imports keep working.
+export { MEMBERSHIP_AMOUNT_PAISE, SITTING_AMOUNT_PAISE } from '@/lib/pricing';
 
 // Creates an order using Razorpay's REST API (no SDK needed)
 export async function createRazorpayOrder(params: {

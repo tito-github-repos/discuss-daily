@@ -1,6 +1,7 @@
 import OtpEmail from "@/templates/otpEmail";
 import RegisteredConfirmation from "@/templates/registeredConfirmation";
 import PaymentConfirmation from "@/templates/paymentConfirmation";
+import SittingPaymentConfirmation from "@/templates/sittingPaymentConfirmation";
 import AppointmentRequest from "@/templates/appointmentRequiest";
 import type { ReactElement } from "react";
 import { resend } from "./resend";
@@ -25,15 +26,28 @@ interface PaymentData {
   validTill: string;
 }
 
+interface SittingPaymentData {
+  name: string;
+  email: string;
+  amountText: string;
+  paymentId: string;
+  paidOn: string;
+  specialityName: string;
+  scenarioLabel: string;
+}
+
 interface AppointmentRequestData {
-  consultantName: string;
-  consultantEmail: string | null;
+  requestType: "MEMBER" | "SITTING";
+  specialityName: string;
   scenarioLabel: string;
   problem: string | null;
   memberName: string;
   memberEmail: string;
   memberMobile: string;
   sentAt: Date;
+  // Only for a paid sitting
+  paymentId?: string | null;
+  amountText?: string | null;
 }
 
 // Sends one email. Throws if it was not accepted (the Resend SDK returns the
@@ -93,7 +107,7 @@ export async function sendRegisteredConfirmation(data: RegisteredData) {
   });
 }
 
-// 3. Payment received
+// 3. Membership payment received
 export async function sendPaymentConfirmation(data: PaymentData) {
   const { email, ...rest } = data;
   await deliver({
@@ -103,11 +117,23 @@ export async function sendPaymentConfirmation(data: PaymentData) {
   });
 }
 
-// 4. Consultation request: one email to the consultant and one to the admin.
-// Each is sent on its own, so one failing never stops the other.
+// 3b. Single sitting payment received: the receipt for the person who paid
+export async function sendSittingPaymentConfirmation(data: SittingPaymentData) {
+  const { email, ...rest } = data;
+  await deliver({
+    to: email,
+    subject: "Discuss Daily: payment received for your consultation",
+    react: <SittingPaymentConfirmation {...rest} />,
+  });
+}
+
+// 4. Consultation request: one email, to the admin only.
+// The admin contacts the consultant and the person manually.
 export async function sendAppointmentRequestEmails(data: AppointmentRequestData) {
-  const consultantEmail = data.consultantEmail?.trim() || null;
   const adminEmail = process.env.ADMIN_EMAIL?.trim() || null;
+  if (!adminEmail) {
+    throw new Error("ADMIN_EMAIL is not set: the admin did not get this request");
+  }
 
   const sentOn = data.sentAt.toLocaleString("en-IN", {
     day: "numeric",
@@ -118,45 +144,26 @@ export async function sendAppointmentRequestEmails(data: AppointmentRequestData)
     timeZone: "Asia/Kolkata",
   });
 
-  const common = {
-    consultantName: data.consultantName,
-    consultantHasEmail: consultantEmail !== null,
-    scenarioLabel: data.scenarioLabel,
-    problem: data.problem,
-    memberName: data.memberName,
-    memberEmail: data.memberEmail,
-    memberMobile: data.memberMobile,
-    sentOn,
-  };
+  const isSitting = data.requestType === "SITTING";
 
-  const jobs: Promise<void>[] = [];
-
-  if (consultantEmail) {
-    jobs.push(
-      deliver({
-        to: consultantEmail,
-        subject: `New consultation request from ${data.memberName}`,
-        react: <AppointmentRequest audience="consultant" {...common} />,
-        // The consultant can reply straight to the member
-        replyTo: data.memberEmail,
-      })
-    );
-  }
-
-  if (adminEmail) {
-    jobs.push(
-      deliver({
-        to: adminEmail,
-        subject: `New consultation request: ${data.memberName} to ${data.consultantName}`,
-        react: <AppointmentRequest audience="admin" {...common} />,
-      })
-    );
-  } else {
-    console.error("ADMIN_EMAIL is not set: the admin did not get this request");
-  }
-
-  const results = await Promise.allSettled(jobs);
-  results.forEach((r) => {
-    if (r.status === "rejected") console.error("Appointment email failed:", r.reason);
+  await deliver({
+    to: adminEmail,
+    subject: `${isSitting ? "Paid sitting" : "Member request"}: ${data.memberName} - ${data.specialityName}`,
+    react: (
+      <AppointmentRequest
+        requestType={data.requestType}
+        specialityName={data.specialityName}
+        scenarioLabel={data.scenarioLabel}
+        problem={data.problem}
+        memberName={data.memberName}
+        memberEmail={data.memberEmail}
+        memberMobile={data.memberMobile}
+        sentOn={sentOn}
+        paymentId={data.paymentId ?? null}
+        amountText={data.amountText ?? null}
+      />
+    ),
+    // The admin can reply straight to the person
+    replyTo: data.memberEmail,
   });
 }
