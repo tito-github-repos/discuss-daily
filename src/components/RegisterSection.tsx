@@ -70,14 +70,24 @@ export default function RegisterSection() {
           <Typography
             component="h2"
             sx={{
-              fontSize: { xs: "2rem", md: "2.75rem" },
+              // fontSize: { xs: "2rem", md: "2.75rem" },
+              fontSize: {
+                xs: "1.5rem",
+                sm: "2rem",
+                md: "2.75rem",
+              },
               fontWeight: 700,
               lineHeight: 1.15,
               letterSpacing: "-0.02em",
             }}
           >
-            Let’s find the right person{" "}
-            <Box component="span" sx={{ color: "var(--primary)" }}>
+            <Box
+              component="span"
+              sx={{ color: "var(--primary)", whiteSpace: "nowrap" }}
+            >
+              Let’s find the right person
+            </Box>{" "}
+            <Box component="span" sx={{ color: "#000" }}>
               for your problem.
             </Box>
           </Typography>
