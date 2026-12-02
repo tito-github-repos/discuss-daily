@@ -2,9 +2,17 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Box, Button, Container, Stack, Typography } from "@mui/material";
+import {
+  Box,
+  Button,
+  Container,
+  Divider,
+  Stack,
+  Typography,
+} from "@mui/material";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import EventAvailableOutlinedIcon from "@mui/icons-material/EventAvailableOutlined";
+import SchoolOutlinedIcon from "@mui/icons-material/SchoolOutlined";
 import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
 import { useAuth } from "@/components/AuthProvider";
 import PhoneInTalkIcon from "@mui/icons-material/PhoneInTalk";
@@ -200,6 +208,31 @@ const benefits = [
   {
     icon: CurrencyRupeeIcon,
     text: "Consultation fees are paid directly to the consultant",
+  },
+];
+
+// Member sessions, shown as rows (each with its own icon) inside one card
+const sessions: {
+  icon: typeof SchoolOutlinedIcon;
+  title: string;
+  text: ReactNode;
+}[] = [
+  {
+    icon: SchoolOutlinedIcon,
+    title: "One to One Education Consulting",
+    text: "Every Sunday, from 11:00 am to 1:00 pm, one to one Education Consulting for Discuss Daily members only.",
+  },
+  {
+    icon: EventAvailableOutlinedIcon,
+    title: "Monthly Q&A Session",
+    text: (
+      <>
+        Every month, on the first Sunday, from 10:00 am to 10:45 am, we conduct
+        an online question and answer session for all Discuss Daily members. One
+        of our consultants will be available to answer your queries. We publish
+        the consultant&apos;s profile in advance, so you can plan to attend.
+      </>
+    ),
   },
 ];
 
@@ -491,7 +524,7 @@ export default function MembershipPlanSection() {
           </Box>
         </Box>
 
-        {/* Monthly Q&A session, for all members */}
+        {/* Member sessions: one card, one row per session, each with its own icon */}
         <Box
           sx={{
             maxWidth: 860,
@@ -503,43 +536,52 @@ export default function MembershipPlanSection() {
             borderRadius: 4,
             boxShadow: "0 2px 8px rgba(22, 163, 74, 0.1)",
             p: { xs: 3, md: 4 },
-            display: "flex",
-            gap: { xs: 2, md: 3 },
-            alignItems: "flex-start",
-            flexDirection: { xs: "column", sm: "row" },
           }}
         >
-          <Box
-            sx={{
-              width: 56,
-              height: 56,
-              borderRadius: "50%",
-              bgcolor: "rgba(22, 163, 74, 0.12)",
-              border: "1.5px solid #86efac",
-              color: "var(--primary)",
-              display: "grid",
-              placeItems: "center",
-              flexShrink: 0,
-            }}
-          >
-            <EventAvailableOutlinedIcon sx={{ fontSize: 30 }} />
-          </Box>
+          {sessions.map(({ icon: Icon, title, text }, index) => (
+            <Box key={title}>
+              {index > 0 && (
+                <Divider
+                  sx={{ my: { xs: 3, md: 3.5 }, borderColor: "rgba(22, 163, 74, 0.3)" }}
+                />
+              )}
 
-          <Box>
-            <Typography
-              component="h3"
-              sx={{ fontSize: "1.3rem", fontWeight: 700 }}
-            >
-              Monthly Q&amp;A Session
-            </Typography>
-            <Typography sx={{ mt: 1, lineHeight: 1.8 }}>
-              Every month, on the first Sunday, from 10:00 am to 10:45 am, we
-              conduct an online question and answer session for all Discuss
-              Daily members. One of our consultants will be available to answer
-              your queries. We publish the consultant&apos;s profile in advance,
-              so you can plan to attend.
-            </Typography>
-          </Box>
+              <Box
+                sx={{
+                  display: "flex",
+                  gap: { xs: 2, md: 3 },
+                  alignItems: "flex-start",
+                  flexDirection: { xs: "column", sm: "row" },
+                }}
+              >
+                <Box
+                  sx={{
+                    width: 56,
+                    height: 56,
+                    borderRadius: "50%",
+                    bgcolor: "rgba(22, 163, 74, 0.12)",
+                    border: "1.5px solid #86efac",
+                    color: "var(--primary)",
+                    display: "grid",
+                    placeItems: "center",
+                    flexShrink: 0,
+                  }}
+                >
+                  <Icon sx={{ fontSize: 30 }} />
+                </Box>
+
+                <Box>
+                  <Typography
+                    component="h3"
+                    sx={{ fontSize: "1.3rem", fontWeight: 700 }}
+                  >
+                    {title}
+                  </Typography>
+                  <Typography sx={{ mt: 1, lineHeight: 1.8 }}>{text}</Typography>
+                </Box>
+              </Box>
+            </Box>
+          ))}
         </Box>
       </Container>
     </Box>
