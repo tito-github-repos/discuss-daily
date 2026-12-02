@@ -74,7 +74,7 @@ export default function RegisterSection() {
               fontSize: {
                 xs: "1.5rem",
                 sm: "2rem",
-                md: "2.75rem",
+                md: "2.5rem",
               },
               fontWeight: 700,
               lineHeight: 1.15,
@@ -88,7 +88,7 @@ export default function RegisterSection() {
               Let’s find the right person
             </Box>{" "}
             <Box component="span" sx={{ color: "#000" }}>
-              for your problem.
+              and the solution provider.
             </Box>
           </Typography>
 
