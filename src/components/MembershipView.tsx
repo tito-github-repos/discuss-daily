@@ -10,6 +10,7 @@ import {
   Container,
   Dialog,
   DialogContent,
+  Divider,
   IconButton,
   LinearProgress,
   Stack,
@@ -30,6 +31,7 @@ import ErrorIcon from "@mui/icons-material/Error";
 import VisibilityOutlinedIcon from "@mui/icons-material/VisibilityOutlined";
 import CloseIcon from "@mui/icons-material/Close";
 import EventAvailableOutlinedIcon from "@mui/icons-material/EventAvailableOutlined";
+import SchoolOutlinedIcon from "@mui/icons-material/SchoolOutlined";
 import { startPayment, type SittingRequest } from "@/lib/pay-client";
 import {
   SCENARIO_KEYS,
@@ -534,31 +536,28 @@ export default function MembershipView(props: MembershipViewProps) {
             </Box>
           )}
 
-          {/* Monthly Q&A session (members only) */}
+          {/* Member sessions (members only): one card, one row per session */}
           {isMember && (
             <Box component="section" sx={cardSx}>
-              <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
-                <Box
-                  sx={{
-                    width: 44,
-                    height: 44,
-                    borderRadius: "12px",
-                    bgcolor: "rgba(22, 163, 74, 0.12)",
-                    color: "var(--primary)",
-                    display: "grid",
-                    placeItems: "center",
-                    flexShrink: 0,
-                  }}
-                >
-                  <EventAvailableOutlinedIcon />
-                </Box>
-                <Typography
-                  component="h2"
-                  sx={{ fontSize: "1.2rem", fontWeight: 700 }}
-                >
-                  {"Monthly Q&A session"}
-                </Typography>
-              </Stack>
+              {/* Weekly one to one Education Consulting */}
+              <RowTitle
+                icon={SchoolOutlinedIcon}
+                title="One to One Education Consulting"
+              />
+              <Typography
+                sx={{ mt: 2, color: "text.secondary", lineHeight: 1.7 }}
+              >
+                Every Sunday, from 11:00 am to 1:00 pm, one to one Education
+                Consulting for Discuss Daily members only.
+              </Typography>
+
+              <Divider sx={{ my: 3, borderColor: "rgba(22, 163, 74, 0.3)" }} />
+
+              {/* Monthly Q&A session */}
+              <RowTitle
+                icon={EventAvailableOutlinedIcon}
+                title="Monthly Q&A session"
+              />
 
               <Box
                 sx={{
@@ -1030,6 +1029,37 @@ function DetailsDialog({
         </Typography>
       </DialogContent>
     </Dialog>
+  );
+}
+
+// Icon + heading for one row of the member sessions card
+function RowTitle({
+  icon: Icon,
+  title,
+}: {
+  icon: typeof SchoolOutlinedIcon;
+  title: string;
+}) {
+  return (
+    <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
+      <Box
+        sx={{
+          width: 44,
+          height: 44,
+          borderRadius: "12px",
+          bgcolor: "rgba(22, 163, 74, 0.12)",
+          color: "var(--primary)",
+          display: "grid",
+          placeItems: "center",
+          flexShrink: 0,
+        }}
+      >
+        <Icon />
+      </Box>
+      <Typography component="h2" sx={{ fontSize: "1.2rem", fontWeight: 700 }}>
+        {title}
+      </Typography>
+    </Stack>
   );
 }
 
