@@ -34,7 +34,7 @@ const scenarios: Scenario[] = [
   },
   {
     title: "If you have a problem in your working premises",
-    text: "You can discuss with a HR consultant.",
+    text: "You can discuss with an HR consultant.",
     image: "/img/workplace.png",
     alt: "A professional working on a laptop",
     Icon: BusinessCenterIcon,

@@ -14,7 +14,7 @@ type Item = {
 const items: Item[] = [
   {
     title: 'Our Vision',
-    text: 'Discuss Daily wants to increase happiness quotient of everyone.',
+    text: 'Discuss Daily wants to increase the happiness quotient of everyone.',
     Icon: LightbulbOutlinedIcon,
   },
   {
