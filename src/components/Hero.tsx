@@ -47,7 +47,7 @@ export default function Hero() {
               letterSpacing: "-0.02em",
             }}
           >
-            Where Focus Goes,
+            Where Focus Goes,{' '}
             <Box
               component="span"
               sx={{ display: "block", color: "var(--primary)" }}
@@ -72,7 +72,7 @@ export default function Hero() {
           >
             <GroupIcon sx={{ color: "var(--primary)", fontSize: "2rem" }} />
             <Typography sx={{ fontWeight: 500, ml: 1 }}>
-              We connect you to right people at the right time.
+              We connect you to the right people at the right time.
             </Typography>
           </Stack>
         </Box>
