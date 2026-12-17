@@ -25,14 +25,14 @@ import {
 } from "@/lib/pricing";
 
 const buttonSx = {
-    mt: 3,
-    py: 1.4,
-    borderRadius: "14px",
-    fontWeight: 600,
-    textTransform: "none",
-    background: "linear-gradient(90deg, var(--primary), #22c55e)",
-    boxShadow: "0 8px 20px rgba(22, 163, 74, 0.3)",
-  } as const;
+  mt: 3,
+  py: 1.4,
+  borderRadius: "14px",
+  fontWeight: 600,
+  textTransform: "none",
+  background: "linear-gradient(90deg, var(--primary), #22c55e)",
+  boxShadow: "0 8px 20px rgba(22, 163, 74, 0.3)",
+} as const;
 
 const solidButtonSx = {
   mt: 3,
@@ -498,16 +498,29 @@ export default function MembershipPlanSection() {
                 Go to My Membership
               </Button>
             ) : (
+              // <Button
+              //   component="a"
+              //   href="#register"
+              //   variant="contained"
+              //   size="large"
+              //   endIcon={<ArrowForwardIcon />}
+              //   fullWidth
+              //   sx={buttonSx}
+              // >
+              //   Register & Pay ₹3650
+              // </Button>
               <Button
-                component="a"
-                href="#register"
+                component={Link}
+                href={loggedIn ? "/membership" : "#register"}
                 variant="contained"
                 size="large"
                 endIcon={<ArrowForwardIcon />}
                 fullWidth
                 sx={buttonSx}
               >
-                Register & Pay ₹3650
+                {loggedIn
+                  ? `Pay ${MEMBERSHIP_FEE_TEXT}`
+                  : `Register & Pay ${MEMBERSHIP_FEE_TEXT}`}
               </Button>
             )}
 
@@ -542,7 +555,10 @@ export default function MembershipPlanSection() {
             <Box key={title}>
               {index > 0 && (
                 <Divider
-                  sx={{ my: { xs: 3, md: 3.5 }, borderColor: "rgba(22, 163, 74, 0.3)" }}
+                  sx={{
+                    my: { xs: 3, md: 3.5 },
+                    borderColor: "rgba(22, 163, 74, 0.3)",
+                  }}
                 />
               )}
 
@@ -577,7 +593,9 @@ export default function MembershipPlanSection() {
                   >
                     {title}
                   </Typography>
-                  <Typography sx={{ mt: 1, lineHeight: 1.8 }}>{text}</Typography>
+                  <Typography sx={{ mt: 1, lineHeight: 1.8 }}>
+                    {text}
+                  </Typography>
                 </Box>
               </Box>
             </Box>

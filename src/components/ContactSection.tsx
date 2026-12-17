@@ -34,14 +34,14 @@ const phoneAndEmail: ContactItem[] = [
 const address: ContactItem = {
   label: "Address",
   lines: [
-    "B4, Luminers Enclave, #5/1092, Giri Nagar, Main Road, Ramapuram, Chennai - 600089",
+    "B4, Lumiers Enclave, #5/1092, Giri Nagar, Main Road, Ramapuram, Chennai - 600089",
   ],
   Icon: LocationOnIcon,
 };
 
 const legalLinks = [
-  { label: "Privacy Policy", href: "/privacy" },
-  { label: "Terms & Conditions", href: "/terms" },
+  { label: "Privacy Policy", href: "/privacy-policy" },
+  { label: "Terms & Conditions", href: "/terms-and-conditions" },
 ];
 
 function IconCircle({ Icon, size = 44 }: { Icon: ElementType; size?: number }) {

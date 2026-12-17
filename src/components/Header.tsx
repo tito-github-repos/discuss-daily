@@ -26,10 +26,10 @@ import PersonIcon from '@mui/icons-material/Person';
 import LogoutIcon from '@mui/icons-material/Logout';
 import { useAuth } from '@/components/AuthProvider';
 
-const baseItems = [
-  { label: 'Home', id: 'home', href: '/#home' },
-  { label: 'Contact', id: 'contact', href: '/#contact' },
-];
+// "id" matches the section id on the home page (used for the active underline)
+const homeItem = { label: 'Home', id: 'home', href: '/#home' };
+const plansItem = { label: 'Membership', id: 'plans', href: '/#plans' };
+const contactItem = { label: 'Contact', id: 'contact', href: '/#contact' };
 const memberItem = { label: 'My Membership', id: 'membership', href: '/membership' };
 const profileItem = { label: 'Profile', id: 'profile', href: '/profile' };
 
@@ -64,10 +64,13 @@ export default function Header() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
 
-  // Main menu: Home, Contact, and My Membership after login
-  const items = user ? [...baseItems, memberItem] : baseItems;
+  const loggedIn = Boolean(user);
+  // Logged out: public "Membership" link. Logged in: "My Membership" instead.
+  const items = loggedIn
+    ? [homeItem, memberItem, contactItem]
+    : [homeItem, plansItem, contactItem];
   // Mobile drawer also lists Profile, because it has no dropdown
-  const mobileItems = user ? [...items, profileItem] : items;
+  const mobileItems = loggedIn ? [...items, profileItem] : items;
   const firstName = user?.name.split(' ')[0] ?? '';
 
   // On the home page the active link follows the section in view; elsewhere it follows the route
@@ -81,8 +84,9 @@ export default function Header() {
           : '';
 
   useEffect(() => {
-    const sections = baseItems
-      .map((item) => document.getElementById(item.id))
+    const ids = ['home', 'contact', ...(loggedIn ? [] : ['plans'])];
+    const sections = ids
+      .map((id) => document.getElementById(id))
       .filter((el): el is HTMLElement => el !== null);
     if (sections.length === 0) return;
 
@@ -97,7 +101,7 @@ export default function Header() {
 
     sections.forEach((section) => observer.observe(section));
     return () => observer.disconnect();
-  }, [pathname]);
+  }, [pathname, loggedIn]);
 
   const handleLogout = async () => {
     setMenuAnchor(null);
@@ -136,7 +140,12 @@ export default function Header() {
             <LogoIcon />
             <Typography
               component="span"
-              sx={{ fontSize: { xs: '1.25rem', md: '1.5rem' }, fontWeight: 700, lineHeight: 1 }}
+              sx={{
+                fontSize: { xs: '1.25rem', lg: '1.5rem' },
+                fontWeight: 700,
+                lineHeight: 1,
+                whiteSpace: 'nowrap',
+              }}
             >
               Discuss{' '}
               <Box component="span" sx={{ color: 'var(--primary)' }}>
@@ -149,7 +158,7 @@ export default function Header() {
           <Box
             component="nav"
             aria-label="Main"
-            sx={{ display: { xs: 'none', md: 'flex' }, gap: 1, alignItems: 'center' }}
+            sx={{ display: { xs: 'none', md: 'flex' }, gap: { md: 0, lg: 1 }, alignItems: 'center' }}
           >
             {items.map((item) => {
               const isActive = active === item.id;
@@ -161,9 +170,10 @@ export default function Header() {
                   aria-current={isActive ? 'page' : undefined}
                   sx={{
                     position: 'relative',
-                    px: 2.5,
+                    px: { md: 1.25, lg: 2.5 },
                     py: 1,
-                    fontSize: '1rem',
+                    fontSize: { md: '0.9rem', lg: '1rem' },
+                    whiteSpace: 'nowrap',
                     fontWeight: isActive ? 600 : 500,
                     color: isActive ? 'var(--primary)' : 'var(--foreground)',
                     borderRadius: '12px',
@@ -172,8 +182,8 @@ export default function Header() {
                     '&::after': {
                       content: '""',
                       position: 'absolute',
-                      left: 20,
-                      right: 20,
+                      left: { md: 10, lg: 20 },
+                      right: { md: 10, lg: 20 },
                       bottom: 4,
                       height: 2,
                       borderRadius: 2,
@@ -243,6 +253,7 @@ export default function Header() {
                     py: 1,
                     borderRadius: '12px',
                     fontWeight: 600,
+                    whiteSpace: 'nowrap',
                     background: 'linear-gradient(90deg, var(--primary), #22c55e)',
                     boxShadow: '0 6px 16px rgba(22, 163, 74, 0.3)',
                   }}
